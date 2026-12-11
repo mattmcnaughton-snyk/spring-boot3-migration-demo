@@ -1,6 +1,7 @@
 package com.example.inventory.web;
 
 import com.example.inventory.service.LegacyExportService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.text.StringSubstitutor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -11,13 +12,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.security.spec.InvalidKeySpecException;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 import java.util.Map;
 
 @RestController
@@ -39,7 +41,10 @@ public class AdminController {
     @GetMapping("/ping")
     public Map<String, Object> ping(@RequestParam String host) throws IOException, InterruptedException {
         log.info("Pinging host " + host);
-        Process process = new ProcessBuilder("sh", "-c", "ping -c 1 " + host).start();
+        if (!host.matches("[A-Za-z0-9][A-Za-z0-9.\\-]{0,252}")) {
+            throw new IllegalArgumentException("Invalid host");
+        }
+        Process process = new ProcessBuilder("ping", "-c", "1", host).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         return Map.of("exitCode", process.waitFor(), "output", output);
     }
@@ -49,12 +54,9 @@ public class AdminController {
      * on the classpath as a gadget chain.
      */
     @PostMapping("/import")
-    public Map<String, String> importBackup(@RequestBody byte[] payload)
-            throws IOException, ClassNotFoundException {
-        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(payload))) {
-            Object restored = in.readObject();
-            return Map.of("restoredType", restored.getClass().getName());
-        }
+    public Map<String, String> importBackup(@RequestBody byte[] payload) throws IOException {
+        Map<?, ?> restored = new ObjectMapper().readValue(payload, Map.class);
+        return Map.of("restoredType", restored.getClass().getName());
     }
 
     /**
@@ -71,10 +73,15 @@ public class AdminController {
      * VULNERABLE: MD5 used to fingerprint credentials.
      */
     @GetMapping("/fingerprint")
-    public Map<String, String> fingerprint(@RequestParam String secret) throws NoSuchAlgorithmException {
-        MessageDigest md5 = MessageDigest.getInstance("MD5");
-        byte[] digest = md5.digest(secret.getBytes(StandardCharsets.UTF_8));
-        return Map.of("md5", String.format("%032x", new BigInteger(1, digest)));
+    public Map<String, String> fingerprint(@RequestParam String secret) throws NoSuchAlgorithmException, InvalidKeySpecException {
+        byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
+        PBEKeySpec spec = new PBEKeySpec(secret.toCharArray(), salt, 210000, 256);
+        byte[] digest = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        return Map.of(
+                "algorithm", "PBKDF2WithHmacSHA256",
+                "salt", String.format("%032x", new BigInteger(1, salt)),
+                "hash", String.format("%064x", new BigInteger(1, digest)));
     }
 
     @GetMapping("/export")

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.util.HtmlUtils;
 
 import java.util.Map;
 import java.util.Random;
@@ -29,7 +30,8 @@ public class PublicController {
      */
     @GetMapping(value = "/greet", produces = MediaType.TEXT_HTML_VALUE)
     public String greet(@RequestParam(defaultValue = "guest") String name) {
-        return "<html><body><h1>Welcome to the inventory, " + name + "!</h1></body></html>";
+        String safeName = HtmlUtils.htmlEscape(name);
+        return "<html><body><h1>Welcome to the inventory, " + safeName + "!</h1></body></html>";
     }
 
     /**
@@ -37,7 +39,11 @@ public class PublicController {
      */
     @GetMapping("/redirect")
     public RedirectView redirect(@RequestParam String next) {
-        return new RedirectView(next);
+        if (!next.matches("/(?![/\\\\])[A-Za-z0-9._~!$&'()*+,;=:@%/?#=-]*")) {
+            return new RedirectView("/");
+        }
+        String safeNext = "/" + next.substring(1);
+        return new RedirectView(safeNext, false);
     }
 
     /**
@@ -49,6 +55,8 @@ public class PublicController {
         String token = Long.toHexString(random.nextLong());
         Cookie cookie = new Cookie("INVENTORY_SESSION", token);
         cookie.setPath("/");
+        cookie.setHttpOnly(true);
+        cookie.setSecure(true);
         response.addCookie(cookie);
         return Map.of("token", token);
     }

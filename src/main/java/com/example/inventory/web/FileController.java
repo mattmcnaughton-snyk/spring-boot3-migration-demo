@@ -14,6 +14,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Map;
 
 @RestController
@@ -31,7 +33,12 @@ public class FileController {
      */
     @GetMapping("/download")
     public ResponseEntity<byte[]> download(@RequestParam String name) throws IOException {
-        File file = new File(uploadDir, name);
+        Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path resolved = baseDir.resolve(name).normalize();
+        if (!resolved.startsWith(baseDir)) {
+            return ResponseEntity.badRequest().build();
+        }
+        File file = resolved.toFile();
         if (!file.exists()) {
             return ResponseEntity.notFound().build();
         }
@@ -46,7 +53,12 @@ public class FileController {
      */
     @PostMapping("/upload")
     public Map<String, Object> upload(@RequestParam("file") MultipartFile file) throws IOException {
-        File target = new File(uploadDir, file.getOriginalFilename());
+        Path baseDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path resolved = baseDir.resolve(file.getOriginalFilename()).normalize();
+        if (!resolved.startsWith(baseDir)) {
+            throw new IOException("Invalid file name");
+        }
+        File target = resolved.toFile();
         target.getParentFile().mkdirs();
         file.transferTo(target);
         return Map.of("stored", target.getAbsolutePath(), "size", file.getSize());
