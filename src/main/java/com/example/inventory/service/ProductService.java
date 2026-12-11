@@ -51,10 +51,21 @@ public class ProductService {
      * straight into the query string.
      */
     public List<Map<String, Object>> search(String term, @Nullable String sort) {
-        String orderBy = sort == null ? "name" : sort;
+        String orderBy;
+        if ("id".equals(sort)) {
+            orderBy = "id";
+        } else if ("description".equals(sort)) {
+            orderBy = "description";
+        } else if ("price".equals(sort)) {
+            orderBy = "price";
+        } else if ("quantity".equals(sort)) {
+            orderBy = "quantity";
+        } else {
+            orderBy = "name";
+        }
         String sql = "SELECT id, name, description, price, quantity FROM products "
-                + "WHERE deleted = false AND name LIKE '%" + term + "%' ORDER BY " + orderBy;
-        return jdbcTemplate.queryForList(sql);
+                + "WHERE deleted = false AND name LIKE ? ORDER BY " + orderBy;
+        return jdbcTemplate.queryForList(sql, "%" + term + "%");
     }
 
     /**
@@ -62,7 +73,8 @@ public class ProductService {
      */
     public List<Product> findByExactName(String name) {
         return jdbcTemplate.query(
-                "SELECT * FROM products WHERE name = '" + name + "'",
-                new BeanPropertyRowMapper<>(Product.class));
+                "SELECT * FROM products WHERE name = ?",
+                new BeanPropertyRowMapper<>(Product.class),
+                name);
     }
 }

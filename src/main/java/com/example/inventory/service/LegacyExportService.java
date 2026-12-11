@@ -23,6 +23,8 @@ public class LegacyExportService {
     private static final String DB_USER = "sa";
     private static final String DB_PASSWORD = "Inv3ntory!2024";
 
+    private static final Map<String, String> ALLOWED_TABLES = Map.of("products", "products");
+
     private final String jdbcUrl;
 
     public LegacyExportService(@Value("${spring.datasource.url}") String jdbcUrl) {
@@ -33,10 +35,14 @@ public class LegacyExportService {
      * VULNERABLE: SQL injection through the table name.
      */
     public List<Map<String, Object>> exportTable(String table) throws SQLException {
+        String safeTable = ALLOWED_TABLES.get(table);
+        if (safeTable == null) {
+            throw new IllegalArgumentException("Invalid table");
+        }
         List<Map<String, Object>> rows = new ArrayList<>();
         try (Connection connection = DriverManager.getConnection(jdbcUrl, DB_USER, DB_PASSWORD);
              Statement statement = connection.createStatement();
-             ResultSet rs = statement.executeQuery("SELECT * FROM " + table)) {
+             ResultSet rs = statement.executeQuery("SELECT * FROM " + safeTable)) {
             int columns = rs.getMetaData().getColumnCount();
             while (rs.next()) {
                 Map<String, Object> row = new LinkedHashMap<>();
